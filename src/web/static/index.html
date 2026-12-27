@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>期研智团 · FuturesDesk ｜ 期货投研多智能体数字团队</title>
+<style>
+:root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#eaeff4;--card:#ffffff;--accent:#1f4e79;--accent2:#0e7490;--red:#c0392b;--green:#1e8449;--amber:#b45309;--purple:#6b46c1}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 26px;background:linear-gradient(120deg,#0f2a44,#1f4e79 60%,#2b6b9e);color:#fff;box-shadow:0 2px 14px rgba(15,42,68,.25);position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;letter-spacing:0}
+.t1{font-size:17px;font-weight:700;letter-spacing:.02em}
+.t1 span{font-weight:400;opacity:.75;font-size:13px;margin-left:6px;letter-spacing:.06em}
+.t2{font-size:12px;opacity:.8;margin-top:1px}
+.topright{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.chip{font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);white-space:nowrap}
+.chip.on{background:#fde68a;color:#7c2d12;border-color:#fde68a;font-weight:600}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:16px;max-width:1320px;margin:18px auto 42px;padding:0 18px;align-items:start}
+.col-main,.col-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px rgba(15,23,42,.05);overflow:hidden}
+.card-h{padding:10px 16px;border-bottom:1px solid var(--line);font-weight:700;font-size:13.5px;color:#1e3a5f;background:#f8fafc;display:flex;align-items:center;gap:8px}
+.card-b{padding:14px 16px}
+.mini{font-weight:400;color:var(--muted);font-size:12px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px 4px}
+.preset{cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;border-radius:999px;padding:5px 13px;font-size:12.5px;color:#334155;transition:.15s}
+.preset:hover{border-color:var(--accent);color:var(--accent);background:#eff6ff}
+.inputrow{display:flex;gap:10px;padding:10px 16px 6px;align-items:stretch}
+textarea{flex:1;resize:vertical;min-height:56px;border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;font:inherit;font-size:14px;color:var(--ink);outline:none;transition:.15s;background:#fff}
+textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,78,121,.12)}
+button.go{flex:0 0 auto;background:linear-gradient(135deg,#1f4e79,#2b6b9e);color:#fff;border:none;border-radius:8px;padding:0 20px;font:inherit;font-weight:700;cursor:pointer;font-size:14px;transition:.15s}
+button.go:hover{filter:brightness(1.08)}
+button.go:disabled{opacity:.55;cursor:wait}
+.hint{padding:0 16px 12px;font-size:12px;color:var(--muted)}
+.plan{padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.pstep{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfdff;transition:.2s}
+.pstep .sid{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#fff;background:#94a3b8;border-radius:5px;padding:1px 7px;margin-top:2px}
+.pstep .pgoal{font-size:13px}
+.pstep .pagent{font-size:12px;color:var(--muted)}
+.pstep.run{border-color:#93c5fd;background:#eff6ff}
+.pstep.run .sid{background:#2563eb}
+.pstep.done{border-color:#86efac;background:#f0fdf4}
+.pstep.done .sid{background:#16a34a}
+.filters{display:flex;gap:6px;padding:10px 16px 0;flex-wrap:wrap}
+.fbtn{cursor:pointer;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted);background:#fff}
+.fbtn.on{border-color:var(--accent);color:var(--accent);font-weight:600;background:#eff6ff}
+.trace{max-height:520px;overflow:auto;padding:10px 16px 14px}
+.ev{display:flex;gap:9px;padding:6px 0;border-bottom:1px dashed #eef2f6;font-size:13px}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ev .ico{flex:0 0 18px;text-align:center;color:#94a3b8;font-size:12px;padding-top:2px}
+.ev .body{flex:1;min-width:0}
+.ev .who{font-size:11.5px;font-weight:700;border-radius:4px;padding:0 6px;color:#fff;margin-right:6px;white-space:nowrap}
+.ev .ttl{font-weight:600;color:#1f2937}
+.ev .txt{color:#475569;white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin-top:2px}
+.ev .txt code,.ev .txt .mono{font-family:Consolas,Menlo,monospace;font-size:12px;color:#334155}
+.ev.thought .txt{color:#64748b;font-style:italic}
+.ev.tool_call{border-bottom:none;padding-bottom:2px}
+.ev.tool_result{margin-top:-2px;padding-top:0}
+.ev.tool_result .txt{background:#f8fafc;border:1px solid #eef2f6;border-radius:6px;padding:5px 8px;font-family:Consolas,Menlo,monospace;font-size:12px;color:#475569}
+.ev.agent_start{margin-top:8px;border-bottom:none;padding-top:10px}
+.ev.agent_start .ttl{color:#0f3d63}
+.ev.agent_end{border-bottom:2px solid var(--line)}
+.ev.final .ttl{color:var(--green)}
+.ev.error .ttl{color:var(--red)}
+.ev.memory .ttl{color:var(--purple)}
+.ev.task{background:#f0f7ff;border:1px solid #dbeafe;border-radius:8px;padding:8px 10px;margin-bottom:6px}
+.ev.plan{background:#fffaf0;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:6px}
+.ev .txt.collapsed{max-height:74px;overflow:hidden}
+body.only-key .ev.thought,body.only-key .ev.tool_result,body.only-key .ev.tool_call{display:none}
+#emptyTrace{padding:26px 16px;color:#94a3b8;font-size:13px;text-align:center}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#fbfdff}
+.kpi .k{font-size:11.5px;color:var(--muted)}
+.kpi .v{font-size:18px;font-weight:700}
+.answer{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:13.5px;white-space:pre-wrap;margin-bottom:12px}
+.opps{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.opp{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12.5px;background:#fff}
+.opp b{font-weight:700}
+.g-推荐{background:#fdecec;border-color:#f5b5b5;color:#9f1c1c}
+.g-观察{background:#fff7e6;border-color:#fcd9a0;color:#92500b}
+.g-回避{background:#eef2f7;border-color:#cbd5e1;color:#475569}
+.g-驳回{background:#f1f5f9;border-color:#94a3b8;color:#334155;text-decoration:line-through}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;text-decoration:none;border:1px solid transparent;cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.ghost{background:#fff;color:var(--accent);border-color:#bfdbfe}
+.btn:hover{filter:brightness(1.06)}
+.statline{font-size:12px;color:var(--muted);margin-top:10px}
+.memstats{display:flex;gap:8px;padding:12px 14px 4px;flex-wrap:wrap}
+.mstat{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--muted);background:#fbfdff}
+.mstat b{display:block;font-size:17px;color:var(--ink)}
+.memsub{padding:10px 14px 2px;font-size:12px;font-weight:700;color:#334155}
+.prefs,.eps{padding:2px 14px 8px;font-size:12.5px}
+.pref{padding:4px 0;border-bottom:1px dashed #eef2f6;color:#475569}
+.pref b{color:#1f2937}
+.ep{padding:6px 0;border-bottom:1px dashed #eef2f6}
+.ep .eh{font-size:11.5px;color:var(--muted)}
+.ep .eq{font-weight:600;color:#1f2937}
+.ep .es{color:#475569;font-size:12px;margin-top:1px}
+.team{padding:10px 14px 14px;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+.tm{display:flex;gap:8px;align-items:baseline}
+.tm .dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;margin-top:5px}
+.tm b{color:#1f2937}
+.tm span{color:var(--muted)}
+.foot{text-align:center;font-size:12px;color:#94a3b8;padding:0 0 26px}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.top{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo">期</div>
+    <div>
+      <div class="t1">期研智团<span>FuturesDesk</span></div>
+      <div class="t2">期货投研多智能体数字团队 · 感知 → 思考 → 行动 → 记忆</div>
+    </div>
+  </div>
+  <div class="topright">
+    <span class="chip" id="chipMode">推理模式加载中…</span>
+    <span class="chip" id="chipData">数据窗口 …</span>
+    <span class="chip" id="chipRemember">记忆已加载</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="col-main">
+    <div class="card">
+      <div class="card-h">① 给团队派活 <span class="mini">一个自然语言需求，团队自动完成规划到交付</span></div>
+      <div class="presets" id="presets"></div>
+      <div class="inputrow">
+        <textarea id="q" rows="2" placeholder="例如：生成 2026-12-18 能化周报：5 家机构观点对比、矛盾挖掘与交易机会"></textarea>
+        <button class="go" id="runBtn">派发任务 ▶</button>
+      </div>
+      <div class="hint">提示：团队会识别任务类型（周报对比 / HDPE 基差 / 策略复盘 / 知识问答），并按 DAG 调度 6 个岗位协同完成。</div>
+    </div>
+
+    <div class="card" id="planCard" style="display:none">
+      <div class="card-h">② 任务分解（DAG） <span class="mini">规划智能体产出，按依赖顺序执行</span></div>
+      <div class="plan" id="plan"></div>
+    </div>
+
+    <div class="card" id="traceCard" style="display:none">
+      <div class="card-h">③ 协作轨迹 · ReAct 实时流 <span class="mini" id="evCount"></span></div>
+      <div class="filters">
+        <span class="fbtn on" data-mode="all">全部事件</span>
+        <span class="fbtn" data-mode="key">只看关键（隐藏思考与工具细节）</span>
+      </div>
+      <div class="trace" id="trace"></div>
+      <div id="emptyTrace" style="display:none">等待团队开工…</div>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none">
+      <div class="card-h">④ 交付结果</div>
+      <div class="card-b" id="result"></div>
+    </div>
+  </section>
+
+  <aside class="col-side">
+    <div class="card">
+      <div class="card-h">记忆库 <span class="mini">长期记忆持久化</span></div>
+      <div class="memstats" id="memStats"></div>
+      <div class="memsub">程序性记忆 · 研究员偏好</div>
+      <div class="prefs" id="prefs"></div>
+      <div class="memsub">情节记忆 · 最近任务</div>
+      <div class="eps" id="eps"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">团队编制 <span class="mini">7 个岗位 / 22 个工具</span></div>
+      <div class="team" id="team"></div>
+    </div>
+  </aside>
+</main>
+<div class="foot">课程结课实验演示 · 行情与研报均为合成数据，仅用于展示智能体能力，不构成投资建议</div>
+
+<script>
+const AGENT_COLOR = {"研究员":"#1f4e79","规划智能体":"#0e7490","研报抽取员":"#b7791f","数据研究员":"#6b46c1","策略研究员":"#c0392b","风控官":"#9a3412","报告撰写员":"#1e8449","复盘研究员":"#0e7490","研究助理":"#0e7490","总控":"#1f4e79","记忆归档":"#6b46c1"};
+const ICON = {task:"◆",plan:"▣",agent_start:"▶",thought:"…",tool_call:"→",tool_result:"←",final:"✔",agent_end:"■",critique:"⚖",memory:"▤",artifact:"▩",error:"✖",info:"·",routing:"◇",replan:"↻"};
+const TEAM = [
+  ["规划智能体","#0e7490","意图识别 · 任务分解 · 动态重规划"],
+  ["研报抽取员","#b7791f","感知：机构周报 → 结构化观点"],
+  ["数据研究员","#6b46c1","基差 / 月差 / 库存 / 复盘对账"],
+  ["策略研究员","#c0392b","观点对比 · 矛盾挖掘 · 机会生成"],
+  ["风控官","#9a3412","反方质询 · 评级修正 · 附加条件"],
+  ["报告撰写员","#1e8449","图表生成 · HTML 研报交付"],
+  ["复盘研究员","#0e7490","策略归因 · 经验写回记忆"]
+];
+let running=false, evCount=0, planSteps={}, t0=0, timer=null;
+
+function esc(s){return (s===undefined||s===null?"":String(s)).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function $(id){return document.getElementById(id);}
+
+function renderTeam(){
+  $("team").innerHTML = TEAM.map(([n,c,d])=>`<div class="tm"><span class="dot" style="background:${c}"></span><div><b>${n}</b><br><span>${d}</span></div></div>`).join("");
+}
+
+async function loadMeta(){
+  try{
+    const m = await (await fetch("/api/meta")).json();
+    $("chipMode").textContent = (m.offline? "推理模式：离线规则推理" : "推理模式：在线大模型 · "+m.model);
+    $("chipMode").classList.toggle("on", !!m.offline);
+    $("chipData").textContent = "数据截止 "+m.week_end+" · 工具 "+m.tools+" 个 · 知识库 "+m.kb.chunks+" 片段";
+    $("presets").innerHTML = m.presets.map(p=>`<span class="preset" data-q="${esc(p.query)}">${esc(p.label)}</span>`).join("");
+    document.querySelectorAll(".preset").forEach(el=>el.onclick=()=>{ $("q").value=el.dataset.q; start(); });
+    // 支持 ?auto=weekly / hdpe / recap / qa 一键演示（用于自动截图与验收）
+    const auto = new URLSearchParams(location.search).get("auto");
+    if(auto){ const hit = m.presets.find(x=>x.key===auto) || m.presets.find(x=>x.key==="weekly"); if(hit){ $("q").value = hit.query; setTimeout(start, 200); } }
+  }catch(e){ $("chipMode").textContent="元信息加载失败"; }
+}
+
+async function loadMemory(){
+  try{
+    const m = await (await fetch("/api/memory")).json();
+    $("memStats").innerHTML = `<div class="mstat"><b>${m.stats.episodes}</b>情节记忆</div><div class="mstat"><b>${m.stats.facts}</b>语义事实</div>
+      <div class="mstat"><b>${m.stats.preferences}</b>偏好</div><div class="mstat"><b>${m.stats.feedback}</b>反馈</div>`;
+    $("prefs").innerHTML = Object.entries(m.preferences).map(([k,v])=>`<div class="pref"><b>${esc(k)}</b>：${esc(v)}</div>`).join("") || "<span class='mini'>暂无</span>";
+    $("eps").innerHTML = (m.episodes||[]).slice(0,6).map(e=>`<div class="ep"><div class="eh">#${e.id} · ${esc(e.ts)} · ${esc(e.task_type)}</div>
+      <div class="eq">${esc(e.query)}</div><div class="es">${esc(e.summary).slice(0,120)}…</div></div>`).join("") || "<span class='mini'>暂无</span>";
+  }catch(e){ console.error(e); }
+}
+
+function addEvent(ev){
+  evCount++;
+  $("evCount").textContent = `已接收 ${evCount} 条事件 · 用时 ${((performance.now()-t0)/1000).toFixed(2)}s`;
+  const box = $("trace");
+  const row = document.createElement("div");
+  row.className = "ev " + ev.kind;
+  const who = `<span class="who" style="background:${AGENT_COLOR[ev.agent]||'#64748b'}">${esc(ev.agent)}</span>`;
+  let txt = "";
+  if(ev.kind==="tool_result"){
+    txt = `<div class="txt">${esc(ev.content).slice(0,300)}</div>`;
+  }else if(ev.kind==="tool_call"){
+    txt = `<div class="txt mono">${esc(ev.content).slice(0,220)}</div>`;
+  }else if(ev.kind==="agent_end"){
+    txt = "";
+  }else if(ev.kind==="plan"){
+    txt = `<div class="txt">${esc(ev.content)}</div>`;
+    renderPlan(ev.content);
+  }else{
+    txt = ev.content? `<div class="txt">${esc(ev.content)}</div>` : "";
+  }
+  row.innerHTML = `<div class="ico">${ICON[ev.kind]||"·"}</div><div class="body">${ev.kind!=="tool_result"?who:""}<span class="ttl">${esc(ev.title)}</span>${txt}</div>`;
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+  // 计划步状态
+  if(ev.kind==="agent_start"){ markPlan(ev.agent,"run"); }
+  if(ev.kind==="agent_end"){ markPlan(ev.agent,"done"); }
+}
+
+function renderPlan(content){
+  $("planCard").style.display="block";
+  const lines = content.split("\n").filter(Boolean);
+  $("plan").innerHTML = lines.map((ln,i)=>{
+    const m = ln.match(/^(\S+)\s+\[(.+?)\]\s+(.*)$/);
+    if(!m) return `<div class="pstep"><span class="sid">${i+1}</span><div class="pgoal">${esc(ln)}</div></div>`;
+    return `<div class="pstep" data-agent="${esc(m[2])}"><span class="sid">${esc(m[1])}</span><div><div class="pgoal">${esc(m[3])}</div><div class="pagent">执行岗位：${esc(m[2])}</div></div></div>`;
+  }).join("");
+}
+function markPlan(agent, cls){
+  if(cls==="run"){ document.querySelectorAll(".pstep").forEach(el=>el.classList.remove("run")); }
+  document.querySelectorAll(`.pstep[data-agent="${CSS.escape(agent)}"]`).forEach(el=>{ el.classList.remove("run"); el.classList.add(cls); });
+}
+
+function resetUI(){
+  evCount=0; $("trace").innerHTML=""; $("plan").innerHTML=""; $("planCard").style.display="none";
+  $("resultCard").style.display="none"; $("traceCard").style.display="block"; $("evCount").textContent="";
+  document.querySelectorAll(".pstep").forEach(e=>e.remove());
+}
+
+async function start(){
+  if(running) return;
+  const q = $("q").value.trim();
+  if(!q){ $("q").focus(); return; }
+  running=true; $("runBtn").disabled=true; $("runBtn").textContent="团队工作中…"; t0=performance.now();
+  resetUI();
+  // ?auto= 一键演示：走同步 JSON 接口，便于截图与自动化验收
+  if(new URLSearchParams(location.search).get("auto")){
+    try{
+      const res = await (await fetch("/api/run_sync?q="+encodeURIComponent(q))).json();
+      (res.events||[]).forEach(addEvent);
+      finish(res);
+    }catch(e){ addEvent({kind:"error",agent:"系统",title:"请求失败："+e,content:""}); }
+    finally{ running=false; $("runBtn").disabled=false; $("runBtn").textContent="派发任务 ▶"; loadMemory(); }
+    return;
+  }
+  try{
+    const resp = await fetch("/api/run?q="+encodeURIComponent(q));
+    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf="";
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buf += dec.decode(value,{stream:true});
+      let idx;
+      while((idx = buf.indexOf("\n\n")) >= 0){
+        const chunk = buf.slice(0, idx); buf = buf.slice(idx+2);
+        if(!chunk.trim()) continue;
+        let isDone=false, dataStr="";
+        chunk.split("\n").forEach(ln=>{ if(ln.startsWith("event:")){ isDone = ln.includes("done"); } else if(ln.startsWith("data:")){ dataStr += ln.slice(5).trim(); } });
+        if(!dataStr) continue;
+        let obj; try{ obj = JSON.parse(dataStr); }catch(e){ continue; }
+        if(isDone){ finish(obj.result); } else { addEvent(obj); }
+      }
+    }
+  }catch(e){
+    $("trace").insertAdjacentHTML("beforeend", `<div class="ev error"><div class="ico">✖</div><div class="body"><span class="ttl">请求失败：${esc(e)}</span></div></div>`);
+  }finally{
+    running=false; $("runBtn").disabled=false; $("runBtn").textContent="派发任务 ▶"; loadMemory();
+  }
+}
+
+function reportRel(p){
+  if(!p) return "";
+  const parts = p.split(/[\\/]/); return parts.slice(-2).join("/");
+}
+function finish(res){
+  if(!res || res.error){
+    $("resultCard").style.display="block";
+    $("result").innerHTML = `<div class="answer">任务执行失败：${esc(res&&res.error)}</div>`;
+    return;
+  }
+  $("resultCard").style.display="block";
+  const s = res.stats||{}, hl = res.highlights||{};
+  let html = `<div class="kpis">
+    <div class="kpi"><div class="k">识别意图</div><div class="v" style="font-size:15px">${esc(res.intent_label)}</div></div>
+    <div class="kpi"><div class="k">ReAct 步数 / 工具调用</div><div class="v">${s.steps||0} / ${s.tool_calls||0}</div></div>
+    <div class="kpi"><div class="k">协作智能体 / 事件</div><div class="v">${s.n_agents||0} / ${s.n_events||0}</div></div>
+    <div class="kpi"><div class="k">耗时</div><div class="v">${s.elapsed_ms||0}<span style="font-size:12px;font-weight:400"> ms</span></div></div>
+  </div>`;
+  html += `<div class="answer">${esc(res.answer)}</div>`;
+  const opps = hl.opportunities||[];
+  if(opps.length){
+    html += `<div class="mini" style="margin-bottom:4px">机会评级（风控后）</div><div class="opps">` + opps.map(o=>
+      `<span class="opp g-${esc(o.grade)}"><b>${esc(o.id)}</b> ${esc(o.label)} · ${esc(o.grade)} · ${o.confidence} 分</span>`).join("") + `</div>`;
+  }
+  const rel = reportRel(res.report_path);
+  if(rel){
+    html += `<div class="actions"><a class="btn primary" target="_blank" href="/api/file?path=${encodeURIComponent(rel)}">打开研究报告 ↗</a>
+      <a class="btn ghost" download href="/api/file?path=${encodeURIComponent(rel)}">下载 HTML</a></div>`;
+  }
+  html += `<div class="statline">推理模式：${esc(s.mode||"")} ｜ 情节记忆：${res.episode_id?("已写入 #"+res.episode_id):"问答任务不写记忆"} ｜ 拆解步骤 ${res.plan?res.plan.length:0} 步</div>`;
+  $("result").innerHTML = html;
+}
+
+document.addEventListener("DOMContentLoaded", ()=>{
+  renderTeam(); loadMeta(); loadMemory();
+  $("runBtn").onclick = start;
+  $("q").addEventListener("keydown", e=>{ if((e.ctrlKey||e.metaKey) && e.key==="Enter"){ start(); } });
+  // ?only=key 只展示关键事件（便于讲解与截图）
+  if(new URLSearchParams(location.search).get("only")==="key"){
+    document.body.classList.add("only-key");
+    document.querySelectorAll(".fbtn").forEach(x=>x.classList.toggle("on", x.dataset.mode==="key"));
+  }
+  document.querySelectorAll(".fbtn").forEach(b=>b.onclick=()=>{
+    document.querySelectorAll(".fbtn").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+    document.body.classList.toggle("only-key", b.dataset.mode==="key");
+  });
+});
+</script>
+</body>
+</html>

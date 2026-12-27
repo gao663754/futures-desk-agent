@@ -1,0 +1,15 @@
+# 本地配置与密钥
+config.yaml
+.env
+
+# 运行时产物
+data/memory/memory.db
+outputs/_*
+outputs/ui_*.png
+outputs/report_*.png
+outputs/_edge_*
+
+# Python
+__pycache__/
+*.pyc
+.venv/

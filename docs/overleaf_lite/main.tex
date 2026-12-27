@@ -1,0 +1,551 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% =====================================================================
+%  面向能化期货周度研究的投研数字团队智能体（期研智团 · FuturesDesk）
+%  结课实验报告 —— Overleaf 工程主文件（XeLaTeX）
+%  ---------------------------------------------------------------------
+%  编译：Overleaf 菜单 Compiler 选 XeLaTeX，点 Recompile（会自动跑 Biber）
+%  TODO：填写首页的姓名 / 学号 / 专业 / 学习中心 / GitHub / Overleaf 只读链接
+% =====================================================================
+\documentclass[UTF8, a4paper, 12pt, fontset=fandol]{ctexart}
+
+\usepackage{geometry}
+\geometry{a4paper, left=2.4cm, right=2.4cm, top=2.2cm, bottom=2.2cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}   % 长 URL（如 Overleaf 分享链接）可在任意位置断行
+\definecolor{ink}{RGB}{31,45,61}
+
+% ---- 参考文献：GB/T 7714-2015（若模板不可用，改下一行为 style=numeric） ----
+% 轻量版：不用 biblatex/biber，参考文献改用文末 thebibliography（省去 Biber 与多轮重跑）
+
+\linespread{1.5}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlist{nosep, leftmargin=2.2em}
+\captionsetup{font=small, labelsep=quad}
+\renewcommand{\arraystretch}{1.12}
+
+% 图表按章编号：图 2-1 / 表 3-4
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+\renewcommand{\thefigure}{\thesection-\arabic{figure}}
+\renewcommand{\thetable}{\thesection-\arabic{table}}
+
+\begin{document}
+\pagestyle{plain}
+
+% ---------------------------------------------------------------------
+% 首页（版式与课程 Overleaf 模板一致）
+% ---------------------------------------------------------------------
+\noindent\rule{\linewidth}{3.6pt}\par
+\begin{center}
+{\heiti\zihao{2}\color{ink}面向能化期货周度研究的投研数字团队智能体\par}
+\vspace{3pt}
+\noindent\rule{\linewidth}{1pt}\par
+\vspace{5pt}
+{\heiti 国家开放大学《智能体基础》结课实验报告\par}
+\vspace{6pt}
+{\zihao{5}
+姓名：\underline{\hspace{2.2cm}}\quad 学号：\underline{\hspace{2.4cm}}\quad 专业：\underline{\hspace{2.0cm}}\quad 学习中心：\underline{\hspace{2.2cm}}\par
+\vspace{3pt}
+GitHub：\underline{\hspace{7.0cm}}\quad Overleaf 只读链接：\underline{\hspace{5.0cm}}\par}
+\end{center}
+\vspace{2pt}
+
+\begin{abstract}
+期货公司研究所、贸易与投资/资管机构定期发布周报，是研究员的重要信息源：每期要逐份精读，梳理各家描述的客观事实、预期变化与交易策略，再找出分歧与机会，耗时且容易遗漏。本文面向这一场景设计并实现多智能体投研系统「期研智团 $\cdot$ FuturesDesk」：由规划、抽取、数据、策略、风控、撰写、复盘与问答 7 个岗位组成数字团队，用 ReAct 循环驱动 22 个工具，把周报拆成结构化观点（事实依据、方向预期、策略价位），经跨机构对比、数据验证与矛盾挖掘后生成交易机会，由风控官独立评级，并用四层记忆沉淀上周复盘教训；支持在线大模型与离线确定性推理双通道，无密钥即可复现。在 5 家机构 34 条观点、9 品种 125 个交易日的合成数据上实测：方向抽取准确率 100\%，8 条候选经风控调整为 2 推荐 / 5 观察 / 1 回避，17 项单元测试与 22 项工具断言全部通过。
+\par\vspace{6pt}
+\noindent\textbf{关键词：}多智能体协作；ReAct；工具调用；记忆机制；期货投研
+\end{abstract}
+
+\section{引言}
+
+期货研究员、交易员等期货从业人员每周都要阅读大量来自期货公司研究所、贸易公司、投资公司的策略周报。这些周报数量多、篇幅长，逐份精读往往要花费大量时间，但真正需要从中摄取的信息，其实只有三类：
+
+\begin{enumerate}[leftmargin=2.0em]
+  \item \textbf{客观事实}：各家描述的库存、开工、基差、月差、价格与政策是什么，数据对不对得上、口径是否一致；
+  \item \textbf{预期变化}：方向、强度与期限较此前是转多还是转空，驱动逻辑是什么，有没有「预期差」；
+  \item \textbf{观点与交易策略}：给什么方向、什么价位入场、止损止盈放在哪、风险点是什么。
+\end{enumerate}
+
+读完只是第一步，更麻烦的有两件事。一是\textbf{找分歧}：一致看多没有多少信息量，3 家看多 vs 1 家看空、或面对同样的事实却给出相反结论（论据冲突），才是有价值的预期差来源，还要判断哪一方的论据被数据支持。二是\textbf{别白读}：上周按这些观点给出的 6 条策略这周表现如何——价差策略是否触发止损、哪个品种的判断被打脸——教训要在下周决策里体现，而不是读过就忘。此外，HDPE 五个细分类（膜料、中空、注塑、拉丝、管材）没有独立期货合约，需要以 LLDPE 主力为锚算基差、看 60 日分位来比强弱，再判断是否存在「多强空弱」的结构机会。
+
+这三件事手工做要三四个小时，最麻烦的不是计算，而是口径不统一（各家措辞不同、结论埋在长段落里）和跨期记忆（上周的教训容易忘）。如果有一个数字团队能替研究员\textbf{把周报读完、拆成「事实 / 预期 / 策略」、指出分歧、用数据验证、给出机会并完成复盘}，就能显著减少逐份阅读的时间，把精力留给复核与决策。
+
+这正是智能体擅长的任务：\textbf{多源信息感知（读周报与行情数据）、推理与规划（拆解步骤、对比验证）、行动（调工具计算与出研报）、记忆（把复盘教训带到下周）}。单靠一个大模型写一篇研报，解决不了「可追溯、可验证、可复现」的问题；把研究所的阅读与研究方法拆成岗位、工具、记忆和流程，才是一个可交付的系统。
+
+项目目标是：\textbf{输入一句自然语言需求与一批机构周报，输出「各家讲了什么事实与预期、给了什么策略、分歧在哪、数据支持谁、有哪些交易机会」的结构化报告，并附完整推理轨迹与可核对的中间数据}；第一价值是把逐份精读压缩成一次运行 + 复核。
+
+\section{智能体设计与实现}
+
+\subsection{需求分析}
+
+\textbf{功能需求}：F1 感知——读取期货公司/贸易/投资机构周报与行情、库存、基差 CSV；F2 结构化阅读——把每家观点拆成事实依据（驱动标签、逻辑、风险）、预期（方向、强度、期限）、策略（入场、止损、目标），并跨机构对比定位分歧；F3 验证与挖掘——22 个可被大模型调用的业务工具（数据验证、矛盾分类、机会生成、仓位计算）；F4 机会分级——生成带止损、盈亏比、手数的交易机会并由风控官独立定级；F5 记忆——记住上周复盘教训并在本周决策中引用；F6 交付——可打印研报与可视化界面。\textbf{非功能需求}：离线可跑、同输入同输出、全链路事件可观测、核心零第三方依赖。
+
+围绕项目目标设定了 6 项可验证指标：
+
+\begin{table}[htbp]
+\centering
+\caption{项目目标与验收标准}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+编号 & 目标 & 验收标准（验收线） & 实测结果 & 结论 \\
+\midrule
+G1 & 替研究员读完周报并汇总 & 一次请求产出事实/预期/策略观点表、矩阵、分歧点、机会表与研报文件；离线耗时 ≤ 5 s & 5 智能体 / 28 步 / 23 次工具调用 / 32 ms，产出 73.1 KB 研报 & 达成 \\
+G2 & 事实/预期/策略抽取可信 & 对 34 条人工金标准，方向准确率 ≥ 90\%，止损/目标 ≥ 85\% & 方向 100\%（34/34）；止损 100\%、目标 92.3\%（各 26 条） & 达成 \\
+G3 & 分歧挖掘与风控实质生效 & 定位 ≥ 8 个分歧点，且风控独立调整 ≥ 4 条候选、每条有规则与证据 & 13 个分歧/矛盾点；8 条候选调整 6 条，平均 $-$10.0 分；2 推荐 / 5 观察 / 1 回避 & 达成 \\
+G4 & 记忆可验证地影响决策 & 保留 vs 清空复盘记忆，同一机会置信度差异 ≥ 5 分 & 保留：65 分并附「等待确认」；清空：75 分无条件 & 达成 \\
+G5 & 可复现、可离线 & 无 API Key 全流程可运行；同输入两次运行事件与评级完全一致 & 确定性复现通过；17 项单测 / 4 场景全部通过 & 达成 \\
+G6 & 可切换在线大模型 & 仅改配置或环境变量即可切换，工具与流程不变 & deepseek-chat 实测通过（4 步、3 次工具调用、带出处问答） & 达成 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{系统总体架构}
+
+系统架构如图 2-1，分五层：输入层（请求、周报、CSV、知识库与种子记忆）、规划与推理层（规划智能体、双通道推理、总控编排）、多智能体协作层（6 个流水线岗位 + 复盘/问答岗位，经共享黑板协作）、外部工具层（22 个工具）与状态存储层（黑板、四层记忆、交付产物）。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/arch.png}
+\caption{系统架构（输入层 → 规划与推理 → 多智能体协作 → 工具层 → 状态与存储；文件名见 \texttt{src/} 对应路径）}
+\end{figure}
+
+图中每条连接传递的内容如表 2-2，评审或复现时可逐条对照字段。
+
+\begin{table}[htbp]
+\centering
+\caption{架构连接与传递载荷}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+连接 & 方向 & 传递内容（关键字段） & 实现位置 \\
+\midrule
+请求 → 规划 & 单向 & \texttt{query} 原文；日期/任务类型约束；由规划器输出 \texttt{Intent(key,label,reason)} & \texttt{src/\allowbreak{}agents/\allowbreak{}planner.\allowbreak{}py} \\
+周报/CSV/知识库 → 岗位 & 按需读取 & 周报原文路径；CSV 行（日期、收盘、现货、库存、开工）；BM25 片段（标题、出处、正文） & \texttt{src/\allowbreak{}tools/\allowbreak{}reports.\allowbreak{}py}、\texttt{src/\allowbreak{}market.\allowbreak{}py}、\texttt{src/\allowbreak{}memory/\allowbreak{}semantic.\allowbreak{}py} \\
+规划 → 岗位 & 派单 & \texttt{Plan(steps[5])}：每步 \texttt{id /\allowbreak{} owner /\allowbreak{} goal /\allowbreak{} deps} & \texttt{src/\allowbreak{}orchestrator.\allowbreak{}py} \\
+岗位 $\leftrightarrow$ 推理 & 每步往返 & ReAct JSON：\texttt{\{thought, action, action\_\allowbreak{}input\}} 或 \texttt{\{thought, final\_\allowbreak{}answer\}} & \texttt{src/\allowbreak{}core/\allowbreak{}react.\allowbreak{}py}、\texttt{src/\allowbreak{}llm.\allowbreak{}py} \\
+岗位 $\leftrightarrow$ 工具 & 调用/返回 & \texttt{tool\_\allowbreak{}call(name, args)} → \texttt{ToolResult(ok, data, error, elapsed\_\allowbreak{}ms)} & \texttt{src/\allowbreak{}core/\allowbreak{}registry.\allowbreak{}py} \\
+岗位 $\leftrightarrow$ 黑板 & 读写 & 键：\texttt{views $\rightarrow$ comparison $\rightarrow$ evidence $\rightarrow$ contradictions $\rightarrow$ opportunities $\rightarrow$ critique $\rightarrow$ recap $\rightarrow$ hdpe $\rightarrow$ charts $\rightarrow$ report} & \texttt{src/\allowbreak{}core/\allowbreak{}blackboard.\allowbreak{}py} \\
+风控 $\leftrightarrow$ 记忆 & 读写 & 读 \texttt{recap.\allowbreak{}loss\_\allowbreak{}map}、情节摘要、偏好；写 \texttt{save\_\allowbreak{}fact}（复盘结论）与归档 \texttt{episodes} & \texttt{src/\allowbreak{}memory/\allowbreak{}store.\allowbreak{}py} \\
+撰写 → 产物 & 输出 & \texttt{outputs/\allowbreak{}weekly\_\allowbreak{}report\_\allowbreak{}20261218.\allowbreak{}html}（73.1 KB）+ \texttt{charts/\allowbreak{}*.\allowbreak{}svg} & \texttt{src/\allowbreak{}deliver.\allowbreak{}py}、\texttt{src/\allowbreak{}tools/\allowbreak{}charts.\allowbreak{}py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{核心技术与功能实现}
+
+课程要求至少覆盖两项核心技术，本系统覆盖六项：提示词工程、工具调用、ReAct 模式、任务规划与分解、记忆机制、多智能体协作。下面选其中五项说明实现、关键判断与异常分支。
+
+\subsubsection*{（1）ReAct 统一循环与双通道推理（\texttt{src/\allowbreak{}core/\allowbreak{}react.\allowbreak{}py}、\texttt{src/\allowbreak{}llm.\allowbreak{}py}）}
+
+\texttt{ReActAgent.\allowbreak{}run()} 只做一件事：把「系统提示 + 任务 + 已发生的观察」交给 \texttt{self.\allowbreak{}llm.\allowbreak{}complete()}（先写 \texttt{thought} 显式推理、再给动作，属思维链式提示\footnote{WEI J, WANG X, SCHUURMANS D, et al. Chain-of-thought prompting elicits reasoning in large language models[C]//Advances in Neural Information Processing Systems 35 (NeurIPS 2022). New Orleans: NeurIPS, 2022: 24824-24837.}），解析返回的 JSON 动作——若含 \texttt{action} 则执行工具、把 \texttt{ToolResult.\allowbreak{}text()}（截断到 2400 字符）作为观察追加进消息；若含 \texttt{final\_\allowbreak{}answer} 则结束本轮；\texttt{max\_\allowbreak{}steps} 按岗位配置（抽取 10、数据 14、策略 8、风控 5、撰写 8、复盘 8、问答 5），到上限仍无结论则判 \texttt{ok=false} 并给出「推理步数已达上限」\footnote{YAO S, ZHAO J, YU D, et al. ReAct: Synergizing reasoning and acting in language models[C]//Proceedings of the 11th International Conference on Learning Representations (ICLR 2023). Kigali: ICLR, 2023.}。\textbf{关键判断}：在线与离线只是 \texttt{complete()} 的实现不同——\texttt{ApiLLM} 走 OpenAI 兼容 \texttt{/\allowbreak{}chat/\allowbreak{}completions}（\texttt{temperature 0.\allowbreak{}2}、\texttt{max\_\allowbreak{}tokens 1200}、超时 90 s）\footnote{DeepSeek. DeepSeek API documentation: chat completion[EB/OL]. [2026-12-26]. https://api-docs.deepseek.com/.}，\texttt{OfflineBrain} 是确定性剧本（按岗位、步数与已有观察数返回固定 action JSON），二者输出同一协议，循环体、工具层、黑板、事件、报告全部复用。\textbf{异常分支}：① 模型输出不一定是纯 JSON——\texttt{parse\_\allowbreak{}react\_\allowbreak{}output()} 先剥离 Markdown 代码围栏并 \texttt{json.\allowbreak{}loads}，失败则用 \texttt{raw\_\allowbreak{}decode} 从第一个 \texttt{\{} 截取，再失败按纯文本 \texttt{final\_\allowbreak{}answer} 处理，并兼容 \texttt{action/\allowbreak{}tool}、\texttt{action\_\allowbreak{}input/\allowbreak{}args/\allowbreak{}input}、\texttt{final\_\allowbreak{}answer/\allowbreak{}answer} 等字段别名；② 工具不存在、缺少必填参数或工具内部抛异常 → 由 \texttt{ToolRegistry.\allowbreak{}execute()} 捕获为 \texttt{ToolResult(ok=false, error=…)}，观察以 \texttt{ERROR: …} 回给模型，由模型自行改参数重试；③ 模型调用失败（\texttt{LLMError}，如超时、401）或智能体内部异常 → 被 \texttt{try/\allowbreak{}except} 隔离成 \texttt{error} 事件与「模型调用失败：…」的结论，该岗位 \texttt{ok=false}，不中断整个任务。
+
+\subsubsection*{（2）任务规划与分解：意图识别 + 5 步 DAG（\texttt{src/\allowbreak{}agents/\allowbreak{}planner.\allowbreak{}py}、\texttt{src/\allowbreak{}orchestrator.\allowbreak{}py}）}
+
+规划器先用关键词优先级判定意图（\texttt{recap} > 问句类 \texttt{qa} > \texttt{hdpe\_\allowbreak{}basis} > \texttt{weekly\_\allowbreak{}review} > 默认周报），再生成 5 步 DAG：S1 研报抽取员（无依赖）→ S2 数据研究员（依赖 S1）→ S3 策略研究员（依赖 S1、S2）→ S4 风控官（依赖 S3）→ S5 报告撰写员（依赖 S4）。编排器按拓扑序逐岗位派单，每个岗位都是独立的 \texttt{ReActAgent}，只拿到岗位系统提示、自己的目标与共享输入，看不到别的岗位的思维链。\textbf{关键判断}：① 规划与执行分离，避免大模型「边想边漏步」；② 岗位间只通过黑板传结构化结论，不传长文本；③ 派单前由工具自身校验黑板依赖是否就绪（如 \texttt{compare\_\allowbreak{}views} 要求 \texttt{views} 非空，否则返回可读错误）。\textbf{异常分支}：某岗位返回 \texttt{ok=false}（步数耗尽、模型报错或关键工具持续失败）时，编排器对该步\textbf{重试 1 次}；仍失败则把该步状态置为「降级」、发出 \texttt{replan} 事件、把 \texttt{RunResult.\allowbreak{}degraded} 置为真，并继续执行后续步骤，最后在结果中说明缺失环节，而不是整体中断。
+
+\subsubsection*{（3）工具调用与共享黑板（\texttt{src/\allowbreak{}core/\allowbreak{}registry.\allowbreak{}py}、\texttt{src/\allowbreak{}core/\allowbreak{}blackboard.\allowbreak{}py}、\texttt{src/\allowbreak{}tools/\allowbreak{}*.\allowbreak{}py}）}
+
+22 个工具分五组（表 2-3），统一签名 \texttt{f(**args) -> dict}，由 \texttt{ToolRegistry.\allowbreak{}execute()} 负责参数校验、计时、异常兜底并返回 \texttt{ToolResult}。\textbf{关键判断}：工具只做确定性计算，不调用大模型；大模型只负责「选哪个工具、传什么参数、如何解读结果」，这样每个数字都可追溯到一次函数调用\footnote{SCHICK T, DWIVEDI-YU J, DESSÌ R, et al. Toolformer: Language models can teach themselves to use tools[C]//Advances in Neural Information Processing Systems 36 (NeurIPS 2023). New Orleans: NeurIPS, 2023: 68539-68551.}。\textbf{异常分支}：未知工具返回「工具不存在：… 可用工具：…」；缺少必填参数返回「缺少必填参数：… + 参数说明」；参数按 Schema 做 int/float/数组/对象强制转换；工具内部异常被捕获成 \texttt{ok=false} 并附异常类型与最后一行 traceback，不向主循环抛出；每次执行都记录 \texttt{elapsed\_\allowbreak{}ms} 并展示在事件流中。
+
+\begin{table}[htbp]
+\centering
+\caption{22 个工具清单}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+分组 & 工具（共 22 个） & 文件 \\
+\midrule
+周报感知（2） & \texttt{list\_\allowbreak{}reports}、\texttt{extract\_\allowbreak{}views} & \texttt{src/\allowbreak{}tools/\allowbreak{}reports.\allowbreak{}py} \\
+行情与基本面（6） & \texttt{market\_\allowbreak{}quote}、\texttt{basis\_\allowbreak{}query}、\texttt{hdpe\_\allowbreak{}scan}、\texttt{calendar\_\allowbreak{}spread}、\texttt{pair\_\allowbreak{}spread}、\texttt{fundamental\_\allowbreak{}snapshot} & \texttt{src/\allowbreak{}market.\allowbreak{}py} \\
+策略与风控（6） & \texttt{compare\_\allowbreak{}views}、\texttt{evidence\_\allowbreak{}matrix}、\texttt{find\_\allowbreak{}contradictions}、\texttt{find\_\allowbreak{}opportunities}、\texttt{critique\_\allowbreak{}opportunities}、\texttt{compute\_\allowbreak{}recap} & \texttt{src/\allowbreak{}tools/\allowbreak{}analysis.\allowbreak{}py} \\
+记忆（4） & \texttt{rag\_\allowbreak{}search}、\texttt{save\_\allowbreak{}fact}、\texttt{recall\_\allowbreak{}memory}、\texttt{save\_\allowbreak{}preference} & \texttt{src/\allowbreak{}memory/\allowbreak{}*.\allowbreak{}py} \\
+交付（4） & \texttt{load\_\allowbreak{}preferences}、\texttt{position\_\allowbreak{}size}、\texttt{make\_\allowbreak{}chart}、\texttt{export\_\allowbreak{}report} & \texttt{src/\allowbreak{}tools/\allowbreak{}charts.\allowbreak{}py}、\texttt{src/\allowbreak{}deliver.\allowbreak{}py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection*{（4）四层记忆（\texttt{src/\allowbreak{}memory/\allowbreak{}working.\allowbreak{}py}、\texttt{store.\allowbreak{}py}、\texttt{semantic.\allowbreak{}py}、\texttt{data/\allowbreak{}memory/\allowbreak{}seed.\allowbreak{}json}）}
+
+\textbf{工作记忆}保存当前岗位的提示与观察，超过 5000 字时把最早的观察压缩成摘要再截断；\textbf{情节记忆}用 SQLite 存 \texttt{episodes}（任务、意图、时间、摘要、载荷），每次周报运行结束归档一条\footnote{PARK J S, O'BRIEN J C, CAI C J, et al. Generative agents: Interactive simulacra of human behavior[C]//Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology (UIST 2023). New York: ACM, 2023: 1-22.}；\textbf{语义记忆}分两部分：\texttt{facts}（稳定结论，如「HDPE 五分类以 L 主力为基差锚」）与 \texttt{knowledge/\allowbreak{}*.\allowbreak{}md} 知识库（BM25 检索\footnote{ROBERTSON S, ZARAGOZA H. The probabilistic relevance framework: BM25 and beyond[J]. Foundations and Trends in Information Retrieval, 2009, 3(4): 333-389.}，段落级切片）；\textbf{程序性记忆}是 6 条研究员偏好（关注品种、写作风格、风险偏好、报告结构、账户权益、默认输出），每步构建提示词时注入\footnote{SUMERS T R, YAO S, NARASIMHAN K, et al. Cognitive architectures for language agents[J]. Transactions on Machine Learning Research, 2024.}。\textbf{关键判断}：复盘教训不是写在报告里就完了，而是由复盘岗位 \texttt{save\_\allowbreak{}fact} 写入事实记忆，下一周策略研究员 \texttt{recall\_\allowbreak{}memory} 命中后把「上周同策略亏损」作为 \texttt{flags} 传给风控官，风控官据此执行 R4 惩罚——这正是 G4「记忆影响决策」的验证路径\footnote{SHINN N, CASSANO F, GOPINATH A, et al. Reflexion: Language agents with verbal reinforcement learning[C]//Advances in Neural Information Processing Systems 36 (NeurIPS 2023). New Orleans: NeurIPS, 2023: 8634-8652.}。\textbf{异常分支}：Windows 下 \texttt{memory.\allowbreak{}db} 被占用时删文件会失败，\texttt{reset-memory} 改为 \texttt{MemoryStore.\allowbreak{}clear()} 用 SQL 清空四张表并重置自增序列，下次启动自动从 \texttt{seed.\allowbreak{}json} 重新播种；数据库损坏时重建并重新播种。
+
+\subsubsection*{（5）多智能体对抗式协作与 11 条风控规则（\texttt{src/\allowbreak{}agents/\allowbreak{}critic.\allowbreak{}py}、\texttt{src/\allowbreak{}tools/\allowbreak{}analysis.\allowbreak{}py}）}
+
+策略研究员只负责「找机会」（基于共识均值、四因子验证、矛盾点、复盘惩罚生成候选与初始置信度），风控官是独立岗位，负责「挑刺」并拥有最终评级权，避免同一角色既当运动员又当裁判\footnote{HONG S, ZHUGE M, CHEN J, et al. MetaGPT: Meta programming for a multi-agent collaborative framework[C]//Proceedings of the 12th International Conference on Learning Representations (ICLR 2024). Vienna: ICLR, 2024.}\footnote{WU Q, BANSAL G, ZHANG J, et al. AutoGen: Enabling next-gen LLM applications via multi-agent conversation[EB/OL]. (2023-08-16)[2026-12-26]. https://arxiv.org/abs/2308.08155.}。风控规则见表 2-4，评级规则为：R1 触发 → 驳回；否则置信度 ≥ 65 且盈亏比 ≥ 1.5 → 推荐；≥ 55 → 观察；其余回避；R9 现货结构不可盘面执行时最高只能给到观察。
+
+\begin{table}[htbp]
+\centering
+\caption{核心技术与课程知识点对照}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.75\hsize\raggedright\arraybackslash}X>{\hsize=0.96\hsize\raggedright\arraybackslash}X>{\hsize=1.11\hsize\raggedright\arraybackslash}X>{\hsize=1.18\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+技术 & 实现要点 & 对应文件 & 课程来源 \\
+\midrule
+提示词工程 & 岗位系统提示（角色/职责/可用工具/输出 JSON 约定）、偏好注入、观察截断 & \texttt{src/\allowbreak{}agents/\allowbreak{}*.\allowbreak{}py}、\texttt{src/\allowbreak{}llm.\allowbreak{}py} & 第 2 章角色智能体 \\
+ReAct & 思考→行动→观察循环；JSON 动作协议；步数上限 & \texttt{src/\allowbreak{}core/\allowbreak{}react.\allowbreak{}py}、\texttt{src/\allowbreak{}llm.\allowbreak{}py} & 第 3 章 ReAct 与任务规划 \\
+任务规划与分解 & 意图识别 + 5 步 DAG + 依赖调度 + 失败重试/降级 & \texttt{src/\allowbreak{}agents/\allowbreak{}planner.\allowbreak{}py}、\texttt{src/\allowbreak{}orchestrator.\allowbreak{}py} & 第 3 章 \\
+工具调用 & 22 个工具注册表、ToolResult 结构、参数校验 & \texttt{src/\allowbreak{}core/\allowbreak{}registry.\allowbreak{}py}、\texttt{src/\allowbreak{}tools/\allowbreak{}}、\texttt{src/\allowbreak{}market.\allowbreak{}py} & 第 2 章 工具调用 \\
+记忆机制 & 工作/情节/语义/程序性四层；SQLite + BM25 & \texttt{src/\allowbreak{}memory/\allowbreak{}} & 第 2 章记忆、第 6 章复盘 \\
+多智能体协作 & 共享黑板 + 岗位流水线 + 风控独立定级 & \texttt{src/\allowbreak{}core/\allowbreak{}blackboard.\allowbreak{}py}、\texttt{src/\allowbreak{}tools/\allowbreak{}analysis.\allowbreak{}py} & 第 5 章写作工坊、第 6 章复盘 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection*{（6）课程模块复用与个人新增对照}
+
+课程示例模块（第 2～6 章）与个人新增的边界如下表所示，课程讲义与示例仓库见文献\footnote{智能体基础课程组. 智能体基础（大模型技术原理与实战）课程讲义与示例仓库[Z]. 国家开放大学, 2026.}。
+
+\begin{table}[htbp]
+\centering
+\caption{课程模块复用与个人新增对照}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+课程模块 & 沿用的部分 & 自己调整的部分 & 新增功能 \\
+\midrule
+\texttt{ch02-role-agent}（提示词/记忆/工具调用） & 角色系统提示写法、工具 JSON 描述、记忆注入提示词 & 从单一角色扩为 7 个岗位提示；偏好分为程序性记忆并每步注入 & BM25 知识库 \texttt{src/\allowbreak{}memory/\allowbreak{}semantic.\allowbreak{}py}；SQLite 情节/事实/偏好表 \texttt{src/\allowbreak{}memory/\allowbreak{}store.\allowbreak{}py} \\
+\texttt{ch03-trip-agent}（ReAct 与任务规划） & ReAct 思考-行动-观察循环、计划与执行分离 & 线性计划改为 5 步 DAG（owner/goal/deps）与拓扑调度；新增失败重试 1 次与跳过降级 & 离线剧本 \texttt{OfflineBrain} 与 \texttt{ApiLLM} 双通道；共享黑板 \texttt{src/\allowbreak{}core/\allowbreak{}blackboard.\allowbreak{}py}；工具注册表 22 个 \\
+\texttt{ch05-writing-studio}（多角色协作写作） & 多角色分工、交叉审校、结构化成稿 & 改为策略研究员出候选 $\leftrightarrow$ 风控官独立质询定级；撰写岗只组装、不改评级 & 11 条风控规则 \texttt{src/\allowbreak{}tools/\allowbreak{}analysis.\allowbreak{}py}；HTML 研报模板 \texttt{src/\allowbreak{}deliver.\allowbreak{}py}；SVG 图表 \texttt{src/\allowbreak{}tools/\allowbreak{}charts.\allowbreak{}py} \\
+\texttt{ch06-review-agent}（复盘反思） & 「复盘 → 沉淀经验 → 影响下次决策」闭环 & 复盘细化为对 6 条策略逐日对账（触发/止盈止损/MFE/MAE），并把教训写成事实记忆 + 同策略置信度惩罚 & 复盘对账与归因 \texttt{compute\_\allowbreak{}recap}；复盘简报 \texttt{recap\_\allowbreak{}report\_\allowbreak{}20261218.\allowbreak{}html} \\
+\texttt{ch04-service-agent}（多模态/GUI） & 未沿用（本课题不涉及图像识别与界面自动化） & — & — \\
+课程通用（配置与密钥管理） & \texttt{config.\allowbreak{}yaml.\allowbreak{}example} 结构、环境变量覆盖 & 增加 \texttt{.\allowbreak{}env} 式环境变量 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}*}；仅设 Key 自动切入在线模式 & 合成数据生成器 \texttt{scripts/\allowbreak{}make\_\allowbreak{}market\_\allowbreak{}data.\allowbreak{}py}（固定种子）；评估套件 \texttt{src/\allowbreak{}eval.\allowbreak{}py} 与 \texttt{data/\allowbreak{}eval/\allowbreak{}golden\_\allowbreak{}views.\allowbreak{}json}；SSE Web \texttt{src/\allowbreak{}web/\allowbreak{}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection*{（7）代码示例}
+
+下面节选自风控官的质询函数（\texttt{src/\allowbreak{}tools/\allowbreak{}analysis.\allowbreak{}py} 的 \texttt{critique()}），体现「规则可解释、证据可追溯、评级由风控独占」的关键设计：
+
+{\small\linespread{1.15}\selectfont
+\begin{verbatim}
+# 节选：src/tools/analysis.py  critique()  —— R4 复盘惩罚 / R5 拥挤度 / 评级
+if "上周同策略亏损" in o.get("flags", []):
+    loss_txt = (recap or {}).get("loss_map", {}).get(_loss_key(o), "")
+    criticisms.append({"rule": "R4 复盘惩罚",
+        "issue": f"上周同一策略出现不利波动{('（' + loss_txt + '）') if loss_txt else ''}，需等待确认",
+        "impact": -10})
+    conditions.append("等待确认信号：收盘价/价差重新站稳关键位（突破前高或前低）后再介入")
+if "拥挤交易" in o.get("flags", []):
+    ratio = int(round(o.get("crowding_ratio", 0) * 100))
+    criticisms.append({"rule": "R5 拥挤度",
+        "issue": f"{ratio}% 机构同向，交易拥挤，反向踩踏风险上升", "impact": -10})
+    conditions.append("若出现放量反向K线或基差快速走弱，立即离场")
+
+for c in criticisms:                      # R1 驳回不计入分数，其余累计扣分
+    if c["impact"] > -99:
+        conf += c["impact"]
+conf = _clip(conf, 25, 90)
+if rejected:
+    grade = "驳回"
+elif conf >= 65 and o["rr"] >= 1.5:
+    grade = "推荐"
+elif conf >= 55:
+    grade = "观察"
+else:
+    grade = "回避"
+if "不可直接盘面执行" in o.get("flags", []) and grade == "推荐":
+    grade = "观察"                        # R9：现货结构不可盘面执行，最高只能给观察
+\end{verbatim}
+}
+
+\subsubsection*{（8）个人工作}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{选题与需求}：把日常工作里「读周报 → 比观点 → 挖分歧 → 给策略 → 写周报 → 做复盘」的周度流程拆成需求 F1-F6 与 6 个可验证指标（表 2-1）。
+  \item \textbf{设计与实现}：独立完成架构（图 2-1）、7 个岗位、22 个工具、四层记忆、11 条风控规则、DAG 编排与 5 种图表/HTML 研报模板，共约 6100 行 Python（核心零第三方依赖）。
+  \item \textbf{数据与评估}：编写固定种子的合成数据生成器（9 品种 × 125 交易日、5 家虚构机构 × 34 条观点、HDPE 五分类基差、周度库存/开工）与人工金标准、评估套件（17 项单元测试 + 22 项工具断言 + 4 场景端到端 + 记忆消融）。
+  \item \textbf{工程化与交付}：\texttt{reset-memory} 用 SQL 清空避免 Windows 文件占用；\texttt{main.\allowbreak{}py} 注册 \texttt{console\_\allowbreak{}safe} 编码错误处理，解决 Windows 管道/重定向 GBK 下 \texttt{$-$}、\texttt{[OK]} 等符号导致的 \texttt{UnicodeEncodeError}；仅设 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}API\_\allowbreak{}KEY} 即自动切入在线模式（已补单测）；整理 README、示例研报、21 张终端截图、\texttt{docs/\allowbreak{}run.\allowbreak{}png}、运行记录与演示脚本。
+\end{itemize}
+
+\section{实验与结果分析}
+
+\subsection{实验环境}
+
+\begin{table}[htbp]
+\centering
+\caption{实验环境}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.50\hsize\raggedright\arraybackslash}X>{\hsize=1.50\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+项目 & 配置 \\
+\midrule
+操作系统 / 终端 & Windows 11；PowerShell 5.1 与 Git Bash \\
+语言与依赖 & Python 3.13.2（要求 ≥ 3.10）；核心功能零第三方依赖（仅用标准库 \texttt{sqlite3}、\texttt{http.\allowbreak{}server}、\texttt{urllib}、\texttt{json}、\texttt{csv}、\texttt{threading}）。可选：\texttt{PyYAML}（读取 \texttt{config.\allowbreak{}yaml}）、\texttt{pdfplumber}（读取 PDF 周报） \\
+模型与参数 & 默认离线 \texttt{OfflineBrain}（无需密钥）；在线 \texttt{deepseek-chat}，\texttt{temperature=0.\allowbreak{}2}，\texttt{max\_\allowbreak{}tokens=1200}，\texttt{timeout=90 s}，\texttt{base\_\allowbreak{}url=https:/\allowbreak{}/\allowbreak{}api.\allowbreak{}deepseek.\allowbreak{}com/\allowbreak{}v1} \\
+数据 & 全部为固定种子生成的合成数据：125 个交易日（2026-06-29～2026-12-18）、9 个品种、5 家虚构机构 34 条观点、HDPE 五分类基差、周度库存与开工 \\
+交付物 & \texttt{outputs/\allowbreak{}weekly\_\allowbreak{}report\_\allowbreak{}20261218.\allowbreak{}html}（73.1 KB）、\texttt{hdpe\_\allowbreak{}report}（25.6 KB）、\texttt{recap\_\allowbreak{}report}（9.6 KB）、\texttt{eval\_\allowbreak{}report.\allowbreak{}md}、\texttt{charts/\allowbreak{}*.\allowbreak{}svg}、\texttt{docs/\allowbreak{}run.\allowbreak{}png} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+复现步骤（与 \texttt{README.\allowbreak{}md} 一致，全部在项目根目录 \texttt{futures-desk-agent/\allowbreak{}} 下执行）：
+
+{\small\linespread{1.15}\selectfont
+\begin{verbatim}
+# 1) 重置记忆库（下次运行自动从 seed.json 播种 1 条上周复盘 + 4 条事实 + 6 条偏好）
+python main.py reset-memory
+# 2) 重新生成合成行情/金标准（固定种子，结果确定）
+python scripts/make_market_data.py && python scripts/make_golden.py
+# 3) 单元测试（17 项）
+python -m unittest discover -s tests -v
+# 4) 主场景：周报；其余场景：HDPE / 复盘 / 问答
+python main.py run "生成 2026-12-18 能化周报：5 家机构观点对比、矛盾挖掘与交易机会"
+python main.py run "HDPE 五个细分类基差强弱排序与套利机会"
+python main.py run "上周给的策略这周表现如何？做一次复盘"
+python main.py run "基差走到什么分位算强？HDPE 膜料现在处于什么位置？"
+# 5) 评估套件（写 outputs/eval_report.md）与 Web 界面（http://127.0.0.1:8765/）
+python main.py eval
+python main.py web
+# 一键：bash run_all.sh（Windows：run_all.bat --nopause），7 个步骤约 10 秒
+\end{verbatim}
+}
+
+\subsection{系统运行与效果展示}
+
+\subsubsection*{（1）展示输入}
+
+\textbf{脱敏请求}（无任何密钥信息）：
+
+{\small\linespread{1.15}\selectfont
+\begin{verbatim}
+python main.py run "生成 2026-12-18 能化周报：5 家机构观点对比、矛盾挖掘与交易机会"
+\end{verbatim}
+}
+
+\textbf{初始状态}：\texttt{data/\allowbreak{}memory/\allowbreak{}memory.\allowbreak{}db} 刚被 \texttt{reset-memory} 清空并由 \texttt{seed.\allowbreak{}json} 播种 11 条（1 条上周复盘情节 \#1 + 4 条事实 + 6 条偏好）；数据截止 2026-12-18；\texttt{outputs/\allowbreak{}} 为空目录或旧产物。
+
+\textbf{约束}：① 离线模式可完成全部流程；② 所有数字必须来自工具返回，不得由模型杜撰；③ 交易机会必须带入场、止损、目标、盈亏比与手数，并经风控官独立定级；④ 相同输入两次运行结果一致；⑤ 在线模式通过 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}API\_\allowbreak{}KEY} 或 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}MODE=api} 切换，工具与流程不变。
+
+\subsubsection*{（2）展示执行}
+
+主场景由 5 个岗位依次接单，共 28 步 ReAct、23 次工具调用、93 条事件。关键工具调用及返回值（节选自运行截图与 \texttt{docs/\allowbreak{}终端运行全记录.\allowbreak{}txt}）如表 3-2。
+
+\begin{table}[htbp]
+\centering
+\caption{主场景工具调用记录（关键参数与返回）}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.27\hsize\raggedright\arraybackslash}X>{\hsize=0.71\hsize\raggedright\arraybackslash}X>{\hsize=1.23\hsize\raggedright\arraybackslash}X>{\hsize=1.78\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+序 & 岗位 & 工具与关键参数 & 返回摘要（写入黑板） \\
+\midrule
+1 & 研报抽取员 & \texttt{list\_\allowbreak{}reports()} & 5 份周报：东岚 8 条、中衍 8 条、华期 6 条、南岭 6 条、磐石 6 条 \\
+2 & 研报抽取员 & \texttt{extract\_\allowbreak{}views(path=.\allowbreak{}.\allowbreak{}.\allowbreak{}) $\times$5} & \texttt{views} 共 34 条，每条含方向/评分/逻辑/止损/目标/标签 \\
+3 & 数据研究员 & \texttt{compute\_\allowbreak{}recap(date=2026-12-18)} & 6 条策略全部触发，胜率 66.7\%，平均 $-$1.19\%；\texttt{loss\_\allowbreak{}map=\{UR: $-$1.\allowbreak{}52\%, L-PP: $-$8.\allowbreak{}98\%\}} \\
+4 & 数据研究员 & \texttt{hdpe\_\allowbreak{}scan(date=2026-12-18)} & 膜料基差 260（分位 98.3\%、强度 81.8）；拉丝 $-$166（3.3\%、39.6）；膜料$-$注塑价差 354（分位 100\%） \\
+5 & 数据研究员 & \texttt{basis\_\allowbreak{}query(MA/\allowbreak{}L/\allowbreak{}EB/\allowbreak{}UR) $\times$4} & MA 基差 58（分位 83.3、5 日 +16、偏强）；L 68（38.3、中性）；EB 68（98.3、偏强）；UR $-$28（1.7、偏弱） \\
+6 & 数据研究员 & \texttt{calendar\_\allowbreak{}spread(MA)}、\texttt{pair\_\allowbreak{}spread(L,PP)} & MA 月差 $-$24（分位 18.3、ATR 2.3、back）；L$-$PP 价差 726（分位 25.0、ATR 23.3、z $-$0.98） \\
+7 & 策略研究员 & \texttt{compare\_\allowbreak{}views()} & 5 家 34 条；分歧 6 个（MA、L、PP、V、EG、UR）；一致 2 个（EB、TA） \\
+8 & 策略研究员 & \texttt{evidence\_\allowbreak{}matrix(date=.\allowbreak{}.\allowbreak{}.\allowbreak{})} & 8 品种四因子：验证 5（MA、PP、V、EB、TA）、背离 1（L）、中性 2（EG、UR） \\
+9 & 策略研究员 & \texttt{find\_\allowbreak{}contradictions()}、\texttt{find\_\allowbreak{}opportunities()} & 13 个矛盾点（最高级别：MA 3 家看多 vs 1 家看空）；8 条候选（单边 4、跨期 2、跨品种 1、结构 1） \\
+10 & 风控官 & \texttt{critique\_\allowbreak{}opportunities()} & 调整 6 条、均分 $-$10.0；评级：推荐 2 / 观察 5 / 回避 1 \\
+11 & 报告撰写员 & \texttt{make\_\allowbreak{}chart(market/\allowbreak{}heatmap)}、\texttt{export\_\allowbreak{}report(weekly)} & \texttt{market\_\allowbreak{}20261218.\allowbreak{}svg}、\texttt{heatmap\_\allowbreak{}20261218.\allowbreak{}svg}；\texttt{weekly\_\allowbreak{}report\_\allowbreak{}20261218.\allowbreak{}html} 73.1 KB、8 章 \\
+12 & 总控 & 归档情节记忆 & \texttt{episodes \#2}：34 条观点；8 条机会 → 保留 2 推荐 5 观察 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/run.png}
+\caption{主场景运行截图（上：规划 5 步 DAG、\texttt{list\_reports}、\texttt{extract\_views $\times$5}；下：答案、机会评级 O1-O8 与效率行）}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fig32.png}
+\caption{数据研究员与策略研究员的工具调用与返回（\texttt{screenshots/steps/step05\_2\_weekly\_data\_tools.png}）}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fig33.png}
+\caption{机会生成、风控质询、图表与报告导出（\texttt{screenshots/steps/step05\_3\_weekly\_contradictions\_opportunities.png}）}
+\end{figure}
+
+\subsubsection*{（3）结果解释}
+
+按「进入前 → 输出后」逐项核对黑板字段（表 3-3），可以确认每一步都在既有数据上增量生成，且数量与来源可对上。
+
+\begin{table}[htbp]
+\centering
+\caption{关键字段变更前后核对}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.76\hsize\raggedright\arraybackslash}X>{\hsize=0.84\hsize\raggedright\arraybackslash}X>{\hsize=1.24\hsize\raggedright\arraybackslash}X>{\hsize=1.16\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+环节 / 黑板键 & 变更前（输入） & 变更后（输出） & 核对结论 \\
+\midrule
+抽取 \texttt{views} & 5 份周报原文 & 34 条 view（机构/品种/方向/评分/期限/标签/逻辑/风险/价位） & 5 家 6\textasciitilde{}8 条合计 34，与原文段落一一对应 \\
+对比 \texttt{comparison} & \texttt{views[34]} & 5×8 矩阵（40 格，34 格有观点）；一致 2、分歧 6 & 34 条全部入表，无丢失 \\
+验证 \texttt{evidence} & 矩阵均值 + 库存/基差/月差/动量 & 8 品种四因子：验证 5（MA、PP、V、EB、TA）、背离 1（L）、中性 2（EG、UR） & 与规则手算一致（MA 库存去化 $-$4.1 万吨、基差分位 83.3、月差 back、周涨 2.49\% → 偏多） \\
+矛盾 \texttt{contradictions} & \texttt{views} + \texttt{evidence} & 13 个（方向对立 6、价位重叠 6、论据冲突 1），其中 severity=3 的 4 个 & 最高级别为 MA（3 家看多 vs 1 家看空，均值 +0.22） \\
+机会 \texttt{opportunities} & 共识 + 验证 + 矛盾 + 复盘 & 8 条候选（单边 4、跨期 2、跨品种 1、结构 1） & 每条含 entry/stop/target/rr/lots/初始置信度 \\
+质询 \texttt{critique} & 8 条候选 + 证据 + \texttt{recap.\allowbreak{}loss\_\allowbreak{}map} & 调整 6 条，均分 $-$10.0；推荐 2 / 观察 5 / 回避 1 & 每条扣分均对应规则编号与证据（见表 3-4） \\
+交付 \texttt{report} & 全部黑板键 & \texttt{weekly\_\allowbreak{}report\_\allowbreak{}20261218.\allowbreak{}html} 73.1 KB、8 章、2 张 SVG & 报告内数字与黑板字段一致 \\
+归档 \texttt{episodes} & 运行结果 & \texttt{\#2}：34 条观点；8 条机会 → 保留 2 推荐 5 观察 & \texttt{python main.\allowbreak{}py memory} 可检索到（episodes 4 / facts 5 / preferences 6） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+风控质询后的最终机会评级如表 3-4，可以清楚看到「谁被扣了分、为什么」：
+
+\begin{table}[htbp]
+\centering
+\caption{最终机会评级（风控官裁定后）}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.44\hsize\raggedright\arraybackslash}X>{\hsize=1.58\hsize\raggedright\arraybackslash}X>{\hsize=0.62\hsize\raggedright\arraybackslash}X>{\hsize=1.30\hsize\raggedright\arraybackslash}X>{\hsize=0.68\hsize\raggedright\arraybackslash}X>{\hsize=0.99\hsize\raggedright\arraybackslash}X>{\hsize=0.62\hsize\raggedright\arraybackslash}X>{\hsize=1.78\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+编号 & 机会 & 类型 & 入场/止损/目标 & 盈亏比 & 置信度（前→后） & 评级 & 风控要点 \\
+\midrule
+O1 & 苯乙烯正套（多 EB2705 / 空 EB2709） & 跨期 & $-$22 / $-$25 / $-$17 & 1.67 & 75→60 & 观察 & R5 80\% 拥挤 $-$10；R11 与单边同逻辑 $-$5 \\
+O2 & 多 苯乙烯 EB2705 & 单边 & 7382 / 7240 / 7612 & 1.62 & 75→65 & \textbf{推荐} & R5 拥挤 $-$10（仍是 4/5 家看多 + 四因子全验证） \\
+O3 & 多 膜料 / 空 拉丝（HDPE 现货结构） & 结构 & 426 / 410 / 451 & 1.56 & 75→65 & 观察 & R9 现货价差不可直接盘面执行 $-$10，最高只能观察 \\
+O4 & 多 L2705 / 空 PP2705（价差） & 跨品种 & 726 / 693 / 777 & 1.55 & 75→65 & \textbf{推荐} & R4 上周同策略止损 $-$10，附「等待确认」 \\
+O5 & 甲醇正套（多 MA2705 / 空 MA2709） & 跨期 & $-$24 / $-$27 / $-$19 & 1.67 & 70→60 & 观察 & R7 南岭看空 $-$5；R11 与单边同逻辑 $-$5 \\
+O6 & 多 甲醇 MA2705 & 单边 & 2472 / 2425 / 2549 & 1.64 & 65→60 & 观察 & R7 反方 $-$5；R8 2320—2360 分水岭区间 \\
+O7 & 多 PTA TA2705 & 单边 & 4948 / 4853 / 5102 & 1.62 & 65→60 & 观察 & R6 单一来源（仅东岚支持）$-$5 \\
+O8 & 空 聚丙烯 PP2705 & 单边 & 7226 / 7365 / 7001 & 1.62 & 60→45 & 回避 & R5 拥挤 $-$10；R7 南岭看多至 7500 $-$5 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+结果解读：① 8 条候选仅 2 条留下「推荐」，其中 O4 是上周止损的价差策略，因复盘记忆被扣分并附「等待确认」，说明记忆确实改变了决策；② O8 空 PP 被「80\% 机构同向拥挤（R5，$-$10）+ 南岭看多至 7500（R7，$-$5）」压到 45 分回避，避免追空拥挤交易；③ O3 虽是基差最强的结构（膜料 98.3 分位），但现货价差不能用期货直接成交，按可执行性原则降为观察级；④ 与数据端一致的 EB、MA 置信度更高，数据背离的 L 不出单边机会。
+
+其他三个场景在清空重跑后同样验证通过：HDPE 场景（4 智能体 / 18 步 / 14 次工具 / 62 事件 / 8 ms）给出「多 膜料 / 空 拉丝」结构机会（观察 65）；复盘场景（2 智能体 / 7 步 / 5 次工具 / 27 事件 / 14 ms）对 6 条策略逐条对账并把教训 \texttt{save\_\allowbreak{}fact} 写入事实记忆；问答场景（1 智能体 / 3 步 / 2 次工具 / 13 事件 / 2 ms）给出带出处《基差分析框架》的回答且不写情节记忆。
+
+\textbf{截图材料}：正文引用 6 张关键截图（图 3-1～3-6）。21 张终端截图按步骤 1～12 拆分整理在 \texttt{docs/\allowbreak{}screenshots/\allowbreak{}steps/\allowbreak{}}（27 张 \texttt{stepXX\_\allowbreak{}*.\allowbreak{}png}），与步骤的对应关系见 \texttt{docs/\allowbreak{}运行记录与截图.\allowbreak{}md}；\texttt{docs/\allowbreak{}run.\allowbreak{}png} 为主场景组合截图（上传到 Overleaf 模板根目录后重新编译），截图中的 API Key 已打码；Web 与研报页面截图在 \texttt{docs/\allowbreak{}screenshots/\allowbreak{}}。
+
+\subsection{测试结果与分析}
+
+\begin{table}[htbp]
+\centering
+\caption{测试用例与结果（预期 → 实测 → 判断）}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.40\hsize\raggedright\arraybackslash}X>{\hsize=1.06\hsize\raggedright\arraybackslash}X>{\hsize=1.12\hsize\raggedright\arraybackslash}X>{\hsize=1.17\hsize\raggedright\arraybackslash}X>{\hsize=0.76\hsize\raggedright\arraybackslash}X>{\hsize=1.49\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+编号 & 测试项 & 预期 & 实测 & 判断 & 偏差说明 \\
+\midrule
+T01 & 单元测试 & 17 项全部通过 & 17/17 通过（5.5 s） & 通过 & 含在线通道 Mock 服务 2 步闭环、配置自动切换用例 \\
+T02 & 观点方向抽取（34 条金标准） & 准确率 ≥ 90\% & \textbf{100.0\%}（34/34），覆盖率 100\% & 通过（超预期） & 见下方偏差 ① \\
+T03 & 抽取消融（关闭结论句标记） & 准确率应显著下降，用来证明抽取策略有效 & 降至 \textbf{58.8\%}（$-$41.2 pt） & 通过 & 见下方偏差 ① \\
+T04 & 关键价位抽取（26 条） & 止损、目标均 ≥ 85\% & 止损 100\%、目标 \textbf{92.3\%}（2 条未命中） & 通过 & 见下方偏差 ② \\
+T05 & 工具层断言 & 22 项全过 & 22/22 通过 & 通过 & — \\
+T06 & 端到端 4 场景 & 4/4 成功 & 4/4 成功（\textasciitilde{}0.6 s） & 通过 & — \\
+T07 & 确定性复现 & 同输入两次运行，事件数、机会评级、置信度完全一致 & 一致 & 通过 & 用合成数据固定种子保证 \\
+T08 & 知识库检索 & hit@3 6/6 & 6/6（100\%） & 通过 & — \\
+T09 & 情节记忆召回 & 查询「上周策略」命中 episode \#1 & 命中 & 通过 & 种子复盘情节在播种时写入 \\
+T10 & 记忆消融（保留 vs 清空复盘） & 保留时同策略机会应被扣分且 ≤ 70 & 保留 \textbf{65 分 + 条件}；清空 \textbf{75 分无条件} & 通过 & 差异 $-$10 分，来自 R4 \\
+T11 & 风控官对抗性 & 8 条候选至少 4 条被调整，且均分下降 & 调整 6 条，均分 $-$10.0；2 推荐 / 5 观察 / 1 回避 & 通过 & — \\
+T12 & 在线大模型（deepseek-chat，问答场景） & 由模型自主选工具、给出带出处的答案 & 4 步 ReAct、3 次工具调用（\texttt{rag\_\allowbreak{}search}×2、\texttt{recall\_\allowbreak{}memory}×1）、16 事件、7820 ms，答案引用《基差分析框架》两节 & 通过 & 见下方偏差 ③ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/fig34.png}
+\caption{评估套件输出（\texttt{python main.py eval}，报告写入 \texttt{outputs/eval\_report.md}）}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/fig35.png}
+\caption{评估报告的记忆消融与在线模式段落（有复盘记忆 65 分/推荐+条件，无记忆 75 分/推荐）}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/fig36.png}
+\caption{在线大模型运行结果（\texttt{FUTURES\_DESK\_MODE=api} + \texttt{deepseek-chat}，问答场景，截图中的 API Key 已打码）}
+\end{figure}
+
+\textbf{偏差分析}：
+
+① \textbf{抽取准确率为何有 100\%，消融却只有 58.8\%}：规则抽取器先定位带「判断：/观点：/结论：」标记的结论句，再在句首小句做方向词加权打分，所以金标准样本上表现很好；一旦关闭结论句识别、直接对整段打分，周报里描述行情涨跌的中性句子会稀释立场词，准确率掉到 58.8\%。这说明抽取器\textbf{依赖周报的稳定结构}，若换用措辞自由、结论隐含的真实周报（或 PDF 转换后段落丢失），应切换到在线大模型抽取（已在接口上预留：\texttt{use\_\allowbreak{}markers=False} 为退化对照，LLM 抽取与规则抽取输出同一 schema）。
+
+② \textbf{目标价 2 条未命中}：原文把目标价写成区间（如「2370—2410」），正则只取到第一个数字或未匹配到区间上沿。改进：目标价支持区间并取保守端/中枢，同时在评估中区分「完全未命中」与「区间上沿差异」。
+
+③ \textbf{在线模式的表现}：deepseek-chat 在问答场景用 4 步、3 次工具调用完成任务，耗时 7.8 s（离线为 2 ms）。值得注意的细节是：第一次 \texttt{rag\_\allowbreak{}search} 直接使用用户问句，返回片段一般；模型在第二轮把查询改写为更具体的关键词（如「HDPE 品种基差 最新 分位 强弱」）后召回更准确，再引用《基差分析框架》「2. 基差的三个驱动」「3. 基差交易原则」作答并补充了历史记忆。这说明在线模式并非「接上就好」，检索质量与提示词中的「先检索、再改写、带出处」约束同样关键；本次在线只实测了问答场景，周报全流程的在线版本尚未回归（见第 4 章局限）。
+
+④ \textbf{配置小坑}：复测时发现，历史版本只设置 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}API\_\allowbreak{}KEY} 而不设置 \texttt{FUTURES\_\allowbreak{}DESK\_\allowbreak{}MODE=api} 时仍会留在离线模式，与文档「配置 Key 后自动切换在线」不符。已在 \texttt{src/\allowbreak{}config.\allowbreak{}py} 把默认 \texttt{mode} 改为 \texttt{auto}（有 Key 进在线、无 Key 离线、显式 \texttt{offline} 优先），并新增 \texttt{test\_\allowbreak{}config\_\allowbreak{}autoswitch\_\allowbreak{}by\_\allowbreak{}api\_\allowbreak{}key} 单测，全部 17 项测试通过。该问题属于「默认值与文档不一致」的偏差，已修正并复测。
+
+\section{总结与展望}
+
+\subsection{目标完成度}
+
+\begin{table}[htbp]
+\centering
+\caption{目标完成度}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.94\hsize\raggedright\arraybackslash}X>{\hsize=0.58\hsize\raggedright\arraybackslash}X>{\hsize=1.48\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+目标 & 完成情况 & 证据 \\
+\midrule
+G1 一句话完成周报全流程 & 达成 & 32 ms 产出 73.1 KB 研报 + 2 张 SVG（表 3-2、图 3-1） \\
+G2 观点抽取可信 & 达成 & 方向 100\%、止损 100\%、目标 92.3\%（表 3-5 T02-T04） \\
+G3 风控独立生效 & 达成 & 8 条候选调整 6 条，均分 $-$10.0（表 3-4） \\
+G4 记忆可验证影响决策 & 达成 & 保留复盘记忆 65 分并附条件 vs 清空 75 分无条件（T10） \\
+G5 可复现、可离线 & 达成 & 17 项单测、4 场景、确定性复现通过 \\
+G6 切换在线大模型 & 达成 & deepseek-chat 4 步完成带出处问答（T12、图 3-6） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{局限}
+
+\begin{enumerate}[leftmargin=2.0em]
+  \item \textbf{数据为合成数据}：9 品种 × 125 交易日、5 家虚构机构周报，验证的是流程与机制，而非策略在真实市场上的收益；尚未接入真实行情、真实 PDF 周报与实盘数据源。
+  \item \textbf{离线推理是确定性剧本而非泛化能力}：\texttt{OfflineBrain} 保证可复现与可评测，但只能处理预置的 4 个场景；在线 \texttt{ApiLLM} 只实测了问答场景，周报全流程在线版尚未回归，长提示下的稳定性与成本未评估。
+  \item \textbf{抽取器对文本结构敏感}：结论句标记缺失时准确率降至 58.8\%（T03）；PDF 周报解析（\texttt{pdfplumber}）仅预留依赖，未在评估中覆盖。
+  \item \textbf{风控规则是经验启发式}：11 条规则的阈值（1.5 盈亏比、80\% 拥挤度、±0.6 背离阈值等）来自研究经验，尚未用历史数据做统计回测；持仓与保证金约束是静态估算（保证金按 12\%）；Web 服务无鉴权、仅本机，长任务未做异步队列与断点续跑。
+\end{enumerate}
+
+\subsection{改进计划}
+
+\begin{enumerate}[leftmargin=2.0em]
+  \item \textbf{真实数据与 PDF 接入}：把 \texttt{data/\allowbreak{}market} 与 \texttt{data/\allowbreak{}reports} 替换为真实数据，启用 \texttt{pdfplumber} 版面解析（标题、表格、段落）并把抽取结果并入同一 \texttt{views} schema；用一组真实周报复评抽取准确率。
+  \item \textbf{在线全流程与成本控制}：把周报主场景切到在线模型做回归（对比抽取/矛盾/机会与离线版的差异），引入结构化输出（JSON Schema / function calling）、按岗位缓存与摘要压缩，统计单次任务 token 与耗时，给出「离线兜底、在线增强」的混合模式。
+  \item \textbf{风控规则参数化与回测}：用历史数据对 11 条规则做阈值敏感性分析，统计不同置信度档位的胜率、盈亏比与最大回撤，把硬编码阈值移入 \texttt{config.\allowbreak{}yaml}，把复盘结论沉淀为可统计的因子（例如「上周止损策略本周表现」）。
+  \item \textbf{记忆升级与产品化}：情节记忆增加向量检索与访问衰减，事实记忆做冲突消解与来源置信度排序，使「上周的教训」能按品种、策略类型、市场状态细分检索，并自动生成下一周观察清单；Web 端增加鉴权、多用户与任务队列，把 21 张步骤截图纳入回归测试（\texttt{scripts/\allowbreak{}take\_\allowbreak{}screenshots.\allowbreak{}py} 已能截 Web 与研报页面）。
+\end{enumerate}
+
+\clearpage
+\begingroup
+\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}
+\bibitem{ref1} YAO S, ZHAO J, YU D, et al. ReAct: Synergizing reasoning and acting in language models[C]//Proceedings of the 11th International Conference on Learning Representations (ICLR 2023). Kigali: ICLR, 2023.
+\bibitem{ref2} SHINN N, CASSANO F, GOPINATH A, et al. Reflexion: Language agents with verbal reinforcement learning[C]//Advances in Neural Information Processing Systems 36 (NeurIPS 2023). New Orleans: NeurIPS, 2023: 8634-8652.
+\bibitem{ref3} PARK J S, O'BRIEN J C, CAI C J, et al. Generative agents: Interactive simulacra of human behavior[C]//Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology (UIST 2023). New York: ACM, 2023: 1-22.
+\bibitem{ref4} HONG S, ZHUGE M, CHEN J, et al. MetaGPT: Meta programming for a multi-agent collaborative framework[C]//Proceedings of the 12th International Conference on Learning Representations (ICLR 2024). Vienna: ICLR, 2024.
+\bibitem{ref5} SUMERS T R, YAO S, NARASIMHAN K, et al. Cognitive architectures for language agents[J]. Transactions on Machine Learning Research, 2024.
+\bibitem{ref6} ROBERTSON S, ZARAGOZA H. The probabilistic relevance framework: BM25 and beyond[J]. Foundations and Trends in Information Retrieval, 2009, 3(4): 333-389.
+\bibitem{ref7} WU Q, BANSAL G, ZHANG J, et al. AutoGen: Enabling next-gen LLM applications via multi-agent conversation[EB/OL]. (2023-08-16)[2026-12-26]. https://arxiv.org/abs/2308.08155.
+\bibitem{ref8} WEI J, WANG X, SCHUURMANS D, et al. Chain-of-thought prompting elicits reasoning in large language models[C]//Advances in Neural Information Processing Systems 35 (NeurIPS 2022). New Orleans: NeurIPS, 2022: 24824-24837.
+\bibitem{ref9} SCHICK T, DWIVEDI-YU J, DESSÌ R, et al. Toolformer: Language models can teach themselves to use tools[C]//Advances in Neural Information Processing Systems 36 (NeurIPS 2023). New Orleans: NeurIPS, 2023: 68539-68551.
+\bibitem{ref10} DeepSeek. DeepSeek API documentation: chat completion[EB/OL]. [2026-12-26]. https://api-docs.deepseek.com/.
+\bibitem{ref11} 智能体基础课程组. 智能体基础（大模型技术原理与实战）课程讲义与示例仓库[Z]. 国家开放大学, 2026.
+\end{thebibliography}
+\endgroup
+
+\end{document}
